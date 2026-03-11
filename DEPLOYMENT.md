@@ -55,6 +55,19 @@
   - Qdrant 集成: 已配置
   - 状态: 可用
 
+### 5. 节点间通信 ✅
+- **OpenClaw MCP 服务器（硅谷节点）**
+  - 方案: freema/openclaw-mcp
+  - Gateway URL: `http://100.80.67.125:18789`
+  - 认证: Gateway Token（已配置）
+  - 功能: Mac 节点通过 MCP 直接调用硅谷节点（陈昭芊）的 OpenClaw 工具
+  - 配置位置: `~/.claude/settings.json` → `mcpServers.openclaw`
+  - 状态: 已配置，可用
+
+- **Claude Code MCP 服务器（Windows 节点）**
+  - 方案: steipete/claude-code-mcp
+  - 状态: 待完成配置
+
 ## 测试结果
 
 ### 端到端测试 ✅
