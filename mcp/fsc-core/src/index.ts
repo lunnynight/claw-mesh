@@ -13,7 +13,7 @@ import { createClient } from 'redis';
 
 // ============ 配置 ============
 const PORT = parseInt(process.env.MCP_PORT || '8081');
-const REDIS_HOST = process.env.REDIS_HOST || '10.10.0.1';
+const REDIS_HOST = process.env.REDIS_HOST || '100.80.67.125';
 const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379');
 
 // ============ Redis Client ============
