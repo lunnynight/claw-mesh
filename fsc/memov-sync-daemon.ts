@@ -17,7 +17,7 @@ import { createHash } from 'crypto';
 import { readFile, writeFile } from 'fs/promises';
 
 // ============ 配置 ============
-import { REDIS_HOST, REDIS_PORT, REDIS_PASSWORD } from '../config/redis';
+import { getActiveRedisHost, REDIS_PORT, REDIS_PASSWORD } from '../config/redis';
 import { getActiveNodeIps } from '../config/network';
 
 const MEM_DIR = '.mem';
@@ -35,17 +35,35 @@ const BATCH_SIZE_BYTES = 256 * 1024; // 大小阈值 (256KB)
 // 重试
 const MAX_EVENT_RETRIES = 3;
 
-// ============ Redis ============
-const redis = new Redis({
-  host: REDIS_HOST,
-  port: REDIS_PORT,
-  password: REDIS_PASSWORD,
-  retryStrategy: (times) => Math.min(times * 200, 3000),
-  maxRetriesPerRequest: null, // BLOCK 命令需要
-});
+// ============ Redis (动态 host，支持 failover) ============
+const INITIAL_REDIS_HOST = getActiveRedisHost();
+let redis = createRedisClient(INITIAL_REDIS_HOST);
 
-redis.on('error', (err) => console.error('[Redis] Error:', err.message));
-redis.on('connect', () => console.log('[Redis] Connected'));
+function createRedisClient(host: string): InstanceType<typeof Redis> {
+  const client = new Redis({
+    host,
+    port: REDIS_PORT,
+    password: REDIS_PASSWORD,
+    retryStrategy: (times) => Math.min(times * 200, 3000),
+    maxRetriesPerRequest: null, // BLOCK 命令需要
+  });
+  client.on('error', (err) => console.error(`[Redis] Error (${host}):`, err.message));
+  client.on('connect', () => console.log(`[Redis] Connected to ${host}`));
+  return client;
+}
+
+// 定期检查是否需要重连到新 host（failover monitor 切换后）
+let _currentRedisHost = INITIAL_REDIS_HOST;
+setInterval(async () => {
+  const newHost = getActiveRedisHost();
+  if (newHost !== _currentRedisHost) {
+    console.log(`[Redis] Host 变更: ${_currentRedisHost} → ${newHost}, 重连...`);
+    const oldRedis = redis;
+    redis = createRedisClient(newHost);
+    _currentRedisHost = newHost;
+    try { await oldRedis.quit(); } catch { /* ignore */ }
+  }
+}, 5000);
 
 // ============ SHA256 ============
 function sha256(content: string): string {
@@ -53,22 +71,36 @@ function sha256(content: string): string {
 }
 
 // ============ Git 操作 ============
+const GIT_TIMEOUT_MS = 15000; // 15 秒超时，防止 git 挂死
+
 async function gitCommit(message: string): Promise<boolean> {
   const startTime = Date.now();
 
   const add = spawn(['git', '-C', MEM_DIR, 'add', '.']);
-  await add.exited;
+  const addExit = await Promise.race([
+    add.exited,
+    new Promise<number>(resolve => setTimeout(() => { add.kill(); resolve(-1); }, GIT_TIMEOUT_MS)),
+  ]);
+  if (addExit !== 0) {
+    console.error(`[Git] git add failed or timed out (exit: ${addExit})`);
+    return false;
+  }
 
-  const commit = spawn(['git', '-C', MEM_DIR, 'commit', '-m', message, '--allow-empty=false']);
-  const exitCode = await commit.exited;
+  const commit = spawn(['git', '-C', MEM_DIR, 'commit', '-m', message]);
+  const exitCode = await Promise.race([
+    commit.exited,
+    new Promise<number>(resolve => setTimeout(() => { commit.kill(); resolve(-1); }, GIT_TIMEOUT_MS)),
+  ]);
 
   const latencyMs = Date.now() - startTime;
 
   if (exitCode === 0) {
     console.log(`[Git] Committed (${latencyMs}ms): ${message}`);
-    // 反馈延迟给 batcher 做自适应
     batcher.reportGitLatency(latencyMs);
     return true;
+  }
+  if (exitCode === -1) {
+    console.error(`[Git] Commit timed out after ${GIT_TIMEOUT_MS}ms, killed process`);
   }
   return false;
 }
@@ -502,7 +534,7 @@ export async function writeWithCAS(path: string, content: string): Promise<boole
 
 // ============ 启动 ============
 console.log('[MemoV Sync] v2.1 — Event-Driven + Resilient');
-console.log(`[Redis] ${REDIS_HOST}:${REDIS_PORT}`);
+console.log(`[Redis] ${INITIAL_REDIS_HOST}:${REDIS_PORT} (failover 自动切换已启用)`);
 console.log(`[Consumer] ${CONSUMER_GROUP}/${CONSUMER_NAME}`);
 console.log(`[Nodes] ${NODES.join(', ')}`);
 console.log(`[Batcher] ${BATCH_TIME_MS}ms / ${BATCH_COUNT_MAX} count / ${BATCH_SIZE_BYTES / 1024}KB`);

@@ -24,3 +24,4 @@ qdrant_storage/
 # 构建产物
 bun.lock
 packages/
+.gitnexus
