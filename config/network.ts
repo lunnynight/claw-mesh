@@ -12,6 +12,7 @@ export interface NodeConfig {
   name: string;
   tailscaleIp: string;
   wireguardIp?: string; // 保留用于兼容
+  sshUser: string;
   role: 'master' | 'worker';
   enabled: boolean;
 }
@@ -22,6 +23,7 @@ export const NODES: Record<NodeId, NodeConfig> = {
     name: 'lunnymacbook-pro',
     tailscaleIp: '100.114.56.105',
     wireguardIp: '10.10.0.5',
+    sshUser: 'lunnykuya',
     role: 'master',
     enabled: true,
   },
@@ -30,6 +32,7 @@ export const NODES: Record<NodeId, NodeConfig> = {
     name: 'vm-0-6-debian',
     tailscaleIp: '100.80.67.125',
     wireguardIp: '10.10.0.2',
+    sshUser: 'root',
     role: 'worker',
     enabled: true,
   },
@@ -38,14 +41,16 @@ export const NODES: Record<NodeId, NodeConfig> = {
     name: 'win-taq1rm10mnf',
     tailscaleIp: '100.101.173.35',
     wireguardIp: '10.10.0.4',
+    sshUser: 'Administrator',
     role: 'worker',
-    enabled: true, // 已启用
+    enabled: true,
   },
   'tokyo': {
     id: 'tokyo',
     name: 'tokyo-node',
-    tailscaleIp: '', // 待添加
+    tailscaleIp: '',
     wireguardIp: '10.10.0.3',
+    sshUser: 'root',
     role: 'worker',
     enabled: false,
   },
